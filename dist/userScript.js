@@ -78,6 +78,7 @@
           walk(node[i], depth + 1);
         }
       } else {
+        if (stripAdFields(node)) removed++;
         for (var key in node) {
           if (!hasOwn.call(node, key)) continue;
           if (AD_KEY[key]) {
@@ -110,9 +111,15 @@
 
   function stripAdFields(r) {
     var changed = false;
-    if (r.adPlacements && r.adPlacements.length) { r.adPlacements = []; changed = true; }
+    if (r.adPlacements && !(Array.isArray(r.adPlacements) && r.adPlacements.length === 0)) {
+      r.adPlacements = [];
+      changed = true;
+    }
     if (r.playerAds) { r.playerAds = false; changed = true; }
-    if (r.adSlots && r.adSlots.length) { r.adSlots = []; changed = true; }
+    if (r.adSlots && !(Array.isArray(r.adSlots) && r.adSlots.length === 0)) {
+      r.adSlots = [];
+      changed = true;
+    }
     if (r.paidContentOverlay) { r.paidContentOverlay = null; changed = true; }
     return changed;
   }
@@ -125,7 +132,17 @@
   ];
 
   function looksLikeInnerTube(obj) {
-    if (!isObj(obj) || Array.isArray(obj)) return false;
+    if (!isObj(obj)) return false;
+    if (Array.isArray(obj)) {
+      for (var a = 0; a < obj.length && a < 5; a++) {
+        var item = obj[a];
+        if (isObj(item) && (hasOwn.call(item, 'playerResponse') ||
+            hasOwn.call(item, 'adPlacements') || hasOwn.call(item, 'adSlots') ||
+            hasOwn.call(item, 'playerAds') || hasOwn.call(item, 'streamingData') ||
+            hasOwn.call(item, 'videoDetails'))) return true;
+      }
+      return false;
+    }
     for (var i = 0; i < YT_MARKERS.length; i++) {
       if (hasOwn.call(obj, YT_MARKERS[i])) return true;
     }
@@ -148,13 +165,17 @@
   }
 
   function scrubParsed(r) {
-    var touched = stripAdFields(r);
     var n1 = stripAdSlotsDeep(r);
     var n2 = stripShortsAds(r);
-    if (touched || n1 || n2) {
-      log('ads stripped', { slots: n1, shorts: n2, fields: touched });
+    if (Array.isArray(r)) {
+      for (var i = 0; i < r.length; i++) {
+        if (isObj(r[i])) n2 += stripShortsAds(r[i]);
+      }
     }
-    return touched || n1 || n2;
+    if (n1 || n2) {
+      log('ads stripped', { slots: n1, shorts: n2 });
+    }
+    return n1 || n2;
   }
 
   function maybeScrubText(text) {
@@ -214,8 +235,8 @@
   window.JSON.parse = JSON.parse;
   window.JSON.stringify = JSON.stringify;
 
-  // YouTube TV giu mot ban JSON rieng trong window._yttv. Module co the duoc
-  // tao sau khi script inject, nen poll patch trong vai giay dau roi dung lai.
+  // YouTube TV giu mot ban JSON rieng trong window._yttv, va co the tao muon
+  // hoac ghi de parse sau khi script chay. Poll trong 60 giay dau de dam bao.
   function patchYttv() {
     try {
       if (!window._yttv) return;
@@ -236,10 +257,11 @@
     }
   }
   patchYttv();
-  var yttvRetries = [200, 500, 1000, 2000, 4000, 8000];
-  for (var yr = 0; yr < yttvRetries.length; yr++) {
-    setTimeout(patchYttv, yttvRetries[yr]);
-  }
+  var yttvRuns = 0;
+  var yttvTimer = setInterval(function () {
+    patchYttv();
+    if (++yttvRuns >= 60) clearInterval(yttvTimer);
+  }, 1000);
 
   // --- 3. Chan quang cao tu tang DOM (overlay banner / thumbnail ads) ---
 
@@ -428,6 +450,23 @@
         });
       }
       return nativeFetch.apply(this, arguments);
+    };
+  }
+
+  if (typeof Response !== 'undefined' && Response.prototype && Response.prototype.json) {
+    var nativeResponseJson = Response.prototype.json;
+    Response.prototype.json = function () {
+      var self = this;
+      return nativeResponseJson.apply(this, arguments).then(function (parsed) {
+        try {
+          if (isYtApi(self.url) && isObj(parsed) && looksLikeInnerTube(parsed)) {
+            scrubParsed(parsed);
+          }
+        } catch (e) {
+          log('response.json hook error', e);
+        }
+        return parsed;
+      });
     };
   }
 

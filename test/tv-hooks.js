@@ -112,6 +112,42 @@ var pPlain = ctx.window.fetch('https://www.youtube.com/youtubei/v1/browse', { me
     check('fetch hook leaves non-InnerTube body untouched', text === '{"plain":true}', text);
   });
 
+// --- playerResponse long nhau (get_watch) + mang ---
+var RAW_NESTED = JSON.stringify({
+  playerResponse: {
+    adPlacements: [{ adPlacementRenderer: {} }],
+    adSlots: [{ adSlotRenderer: {} }],
+    playerAds: true,
+    paidContentOverlay: { overlay: true },
+    videoDetails: { videoId: 'abc' }
+  }
+});
+var RAW_ARRAY = JSON.stringify([
+  { playerResponse: { adPlacements: [{}], adSlots: [{}], playerAds: true, videoDetails: { videoId: 'a' } } }
+]);
+var nested = JSON.parse(RAW_NESTED);
+check('nested playerResponse adPlacements stripped',
+  Array.isArray(nested.playerResponse.adPlacements) && nested.playerResponse.adPlacements.length === 0);
+check('nested playerResponse adSlots stripped',
+  Array.isArray(nested.playerResponse.adSlots) && nested.playerResponse.adSlots.length === 0);
+check('nested playerResponse playerAds false', nested.playerResponse.playerAds === false);
+check('nested playerResponse keeps videoDetails', nested.playerResponse.videoDetails.videoId === 'abc');
+var arrPayload = JSON.parse(RAW_ARRAY);
+check('array playerResponse adPlacements stripped',
+  Array.isArray(arrPayload[0].playerResponse.adPlacements) && arrPayload[0].playerResponse.adPlacements.length === 0);
+check('array playerResponse keeps videoDetails', arrPayload[0].playerResponse.videoDetails.videoId === 'a');
+
+// Response.prototype.json() (fetch().json()) phai duoc scrub.
+// Dung Response that de kiem tra hook tren prototype.
+var realResp = new Response(RAW_PLAYER, { headers: { 'content-type': 'application/json' } });
+try {
+  Object.defineProperty(realResp, 'url', { value: 'https://www.youtube.com/youtubei/v1/get_watch' });
+} catch (e) {}
+var pJson = realResp.json().then(function (j) {
+  check('Response.json() scrubs top-level ads',
+    Array.isArray(j.adPlacements) && j.adPlacements.length === 0 && j.playerAds === false);
+});
+
 // --- XHR hook ---
 var xhr = new ctx.XMLHttpRequest();
 xhr.open('POST', 'https://www.youtube.com/youtubei/v1/next');
@@ -135,7 +171,7 @@ xhr3.open('GET', 'https://example.com/data');
 xhr3._text = RAW_PLAYER;
 check('XHR non-YouTube URL untouched', xhr3.responseText === RAW_PLAYER);
 
-Promise.all([pFetch, pPlain]).then(function () {
+Promise.all([pFetch, pPlain, pJson]).then(function () {
   if (failures.length > 0) {
     console.log('FAILED: ' + failures.length + ' assertion(s)');
     process.exit(1);
