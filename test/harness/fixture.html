@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YouTube TV fixture</title>
+<style>
+  body { background: #0f0f0f; color: #eee; font-family: sans-serif; }
+  .ytp-ad-module { background: #400; padding: 8px; }
+  .ad-slot-renderer { background: #440; padding: 8px; }
+</style>
+</head>
+<body>
+<h1>YouTube TV fixture</h1>
+<div id="app"></div>
+<video id="vid" width="320" height="180"></video>
+
+<script>
+// Snapshot native stringify BEFORE the module is injected, so the raw payload
+// we feed to JSON.parse is authentic InnerTube-shaped JSON.
+var nativeStringify = JSON.stringify;
+
+var rawPlayerPayload = nativeStringify({
+  responseContext: { serviceTrackingParams: [] },
+  playbackContext: { contentPlaybackContext: { isInlinePlaybackNoAd: false } },
+  playerAds: true,
+  adPlacements: [{ adPlacementRenderer: { id: 1 } }, { adPlacementRenderer: { id: 2 } }],
+  adSlots: [{ adSlotRenderer: {} }],
+  paidContentOverlay: { overlayRenderer: {} },
+  streamingData: { adaptiveFormats: [{ itag: 137 }] }
+});
+
+var rawHomePayload = nativeStringify({
+  responseContext: {},
+  contents: {
+    tvBrowseRenderer: {
+      content: {
+        tvSurfaceContentRenderer: {
+          content: {
+            sectionListRenderer: {
+              contents: [
+                { adSlotRenderer: { masthead: true } },
+                {
+                  shelfRenderer: {
+                    content: {
+                      horizontalListRenderer: {
+                        items: [
+                          { tileRenderer: { contentId: 'vid1' } },
+                          { adSlotRenderer: {} },
+                          { tileRenderer: { contentId: 'vid2' } }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            gridRenderer: {
+              items: [{ tileRenderer: { contentId: 'vid3' } }, { adSlotRenderer: {} }]
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+var rawContinuationPayload = nativeStringify({
+  continuationContents: {
+    sectionListContinuation: {
+      contents: [
+        { adSlotRenderer: {} },
+        { shelfRenderer: { content: { horizontalListRenderer: { items: [
+          { tileRenderer: { contentId: 'a' } }, { adSlotRenderer: {} }
+        ] } } } }
+      ]
+    }
+  }
+});
+
+var rawShortsPayload = nativeStringify({
+  entries: [
+    { command: { reelWatchEndpoint: { adClientParams: { isAd: true } } } },
+    { command: { reelWatchEndpoint: { adClientParams: { isAd: false } } } }
+  ]
+});
+
+var rawPlainPayload = nativeStringify({ foo: 'bar', nested: { list: [1, 2, 3] } });
+
+window.__cqcResults = null;
+window.__cqcDone = false;
+window.__cqcError = null;
+
+// The harness injects dist/userScript.js first, then calls this.
+window.runScenario = function () {
+  return new Promise(function (resolve) {
+    var out = {};
+    try {
+      var player = JSON.parse(rawPlayerPayload);
+      out.adPlacements = player.adPlacements;
+      out.adSlots = player.adSlots;
+      out.playerAds = player.playerAds;
+      out.paidContentOverlay = player.paidContentOverlay;
+      out.roundtripped = JSON.stringify(player);
+
+      var home = JSON.parse(rawHomePayload);
+      var secs = home.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer
+        .content.sectionListRenderer.contents;
+      out.homeSections = secs.length;
+      out.homeFirstIsMasthead = !!secs[0].adSlotRenderer;
+      out.shelfItems = secs[0].shelfRenderer.content.horizontalListRenderer.items;
+      out.gridItems = home.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer
+        .content.gridRenderer.items;
+
+      var cont = JSON.parse(rawContinuationPayload);
+      out.contSections = cont.continuationContents.sectionListContinuation.contents.length;
+      out.contShelfItems = cont.continuationContents.sectionListContinuation
+        .contents[0].shelfRenderer.content.horizontalListRenderer.items.length;
+
+      var shorts = JSON.parse(rawShortsPayload);
+      out.shortsEntries = shorts.entries.length;
+      out.shortsFirstIsAd = !!(shorts.entries[0].command.reelWatchEndpoint.adClientParams.isAd);
+
+      var plain = JSON.parse(rawPlainPayload);
+      out.plainIntact = plain.foo === 'bar' && plain.nested.list.length === 3;
+    } catch (e) {
+      window.__cqcError = 'parse scenario: ' + (e && e.message);
+    }
+
+    // Build fake ad DOM, mirroring what the real YouTube TV page renders.
+    var app = document.getElementById('app');
+    app.innerHTML =
+      '<div class="ytp-ad-module" id="admodule">ad module</div>' +
+      '<div class="ytp-ad-image-overlay" id="adoverlay">overlay</div>' +
+      '<div class="ad-slot-renderer" id="adslot">ad slot</div>' +
+      '<div id="playerwrap" class="ad-showing"><video id="vid2"></video></div>';
+
+    var fakeVideo = document.getElementById('vid2');
+    Object.defineProperty(fakeVideo, 'duration', { value: 30, configurable: true });
+    Object.defineProperty(fakeVideo, 'currentTime', {
+      value: 0, writable: true, configurable: true
+    });
+    fakeVideo.playbackRate = 1;
+
+    // Let the module's MutationObserver + interval fallback do its job.
+    setTimeout(function () {
+      var mod = document.getElementById('admodule');
+      var ov = document.getElementById('adoverlay');
+      var slot = document.getElementById('adslot');
+
+      out.adModuleRemoved = !mod || (mod.style && mod.style.display === 'none');
+      out.adOverlayHidden = ov && ov.style.display === 'none';
+      out.adSlotHandled = !slot || (slot.style && slot.style.display === 'none');
+      out.adVideoSped = fakeVideo.playbackRate > 1;
+      out.adVideoSeeked = fakeVideo.currentTime > 0;
+
+      window.__cqcResults = out;
+      window.__cqcDone = true;
+      resolve(true);
+    }, 1600);
+  });
+};
+</script>
+</body>
+</html>

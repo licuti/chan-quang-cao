@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chan Quang Cao - YouTube</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Chan Quang Cao</h1>
+    <p class="subtitle">YouTube web ad blocker</p>
+  </div>
+
+  <div class="card">
+    <label class="switch-row">
+      <span>Bat chan quang cao</span>
+      <input type="checkbox" id="enableToggle">
+      <span class="slider" aria-hidden="true"></span>
+    </label>
+    <p class="status" id="statusText">Dang tat</p>
+  </div>
+
+  <div class="card">
+    <label class="switch-row">
+      <span>Che do debug (ghi log console)</span>
+      <input type="checkbox" id="debugToggle">
+      <span class="slider" aria-hidden="true"></span>
+    </label>
+  </div>
+
+  <div class="card tips">
+    <p id="reloadHint">
+      Sau khi doi trang thai, hay tai lai trang YouTube (F5) de ap dung.
+    </p>
+    <button id="reloadBtn" type="button">Tai lai trang YouTube</button>
+  </div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

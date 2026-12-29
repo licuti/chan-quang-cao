@@ -1,0 +1,45 @@
+/* An cac khung quang cao con lai trong DOM.
+   Selectors lay tu cac extension/script pho bien (Adblock for YouTube,
+   RemoveAdblockThing, trueblock) va bo sung cho layout YouTube hien tai. */
+
+#player-ads,
+#masthead-ad,
+ytd-display-ad-renderer,
+ytd-promoted-sparkles-web-renderer,
+ytd-promoted-video-renderer,
+ytd-compact-promoted-video-renderer,
+ytd-video-masthead-ad-v3-renderer,
+ytd-banner-promo-renderer,
+ytd-statement-banner-renderer,
+ytd-in-feed-ad-layout-renderer,
+ytd-ad-slot-renderer,
+ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
+ytd-rich-section-renderer:has(ytd-statement-banner-renderer),
+ytd-reel-video-renderer:has(ytd-ad-slot-renderer),
+ad-slot-renderer,
+ytm-promoted-sparkles-web-renderer,
+#related ytd-compact-promoted-video-renderer {
+  display: none !important;
+}
+
+/* An overlay quang cao cua player */
+.ytp-ad-module,
+.ytp-ad-overlay-container,
+.ytp-ad-image-overlay,
+.ytp-ad-text-overlay,
+.ytp-ad-player-overlay,
+.ytp-ad-player-overlay-layout,
+.ytp-ad-progress,
+.ytp-ad-survey,
+.ytp-ad-survey-questions,
+.ytp-ad-survey-container {
+  display: none !important;
+}
+
+/* An banner "Ad blockers are not allowed on YouTube" neu khong remove kip */
+ytd-enforcement-message-view-model,
+.ytd-enforcement-message-view-model,
+yt-mealbar-promo-renderer,
+tp-yt-paper-dialog:has(yt-mealbar-promo-renderer) {
+  display: none !important;
+}

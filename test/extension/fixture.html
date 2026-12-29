@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YouTube fixture (web)</title>
+<style>
+  body { background: #0f0f0f; color: #eee; font-family: sans-serif; }
+  ytd-display-ad-renderer { display: block; background: #440; }
+</style>
+</head>
+<body>
+<h1>YouTube web fixture</h1>
+
+<div id="movie_player" class="html5-video-player ad-showing">
+  <video id="adVideo" class="html5-main-video" width="320" height="180"></video>
+  <div class="ytp-ad-module"><div class="ytp-ad-image-overlay">overlay ad</div></div>
+</div>
+<div id="player-ads">sidebar ad</div>
+<ytd-display-ad-renderer id="feed-ad">feed ad</ytd-display-ad-renderer>
+<tp-yt-paper-dialog id="adblock-popup"><yt-mealbar-promo-renderer id="mealbar">Ad blockers violate YouTube Terms of Service</yt-mealbar-promo-renderer></tp-yt-paper-dialog>
+<ytd-enforcement-message-view-model id="enforce">enforcement dialog</ytd-enforcement-message-view-model>
+<tp-yt-iron-overlay-backdrop id="backdrop" opened></tp-yt-iron-overlay-backdrop>
+<tp-yt-paper-dialog id="legit-dialog" opened><div class="settings">Settings dialog</div></tp-yt-paper-dialog>
+
+<script>
+(function () {
+  var RAW_PLAYER =
+    '{"responseContext":{},"playbackContext":{"contentPlaybackContext":{"isInlinePlaybackNoAd":false}},' +
+    '"adPlacements":[{"adPlacementRenderer":{"id":1}}],"adSlots":[{"adSlotRenderer":{}}],' +
+    '"playerAds":true,"paidContentOverlay":{"overlay":true},"streamingData":{"adaptiveFormats":[]}}';
+
+  // Ghi chu: fixture chay SAU khi extension inject, nen JSON.stringify o day
+  // la ban da patch. Voi object khong co playbackContext thi no goi native
+  // stringify -> chuoi tho giu nguyen ad fields, dung de test JSON.parse hook.
+  var RAW_HOME = JSON.stringify({
+    responseContext: {},
+    contents: {
+      tvBrowseRenderer: {
+        content: {
+          tvSurfaceContentRenderer: {
+            content: {
+              sectionListRenderer: {
+                contents: [
+                  { adSlotRenderer: { masthead: true } },
+                  {
+                    shelfRenderer: {
+                      content: {
+                        horizontalListRenderer: {
+                          items: [
+                            { tileRenderer: { contentId: 'vid1' } },
+                            { adSlotRenderer: {} },
+                            { tileRenderer: { contentId: 'vid2' } }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              gridRenderer: {
+                items: [{ tileRenderer: { contentId: 'vid3' } }, { adSlotRenderer: {} }]
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  var RAW_WEB_FEED = JSON.stringify({
+    responseContext: {},
+    contents: {
+      twoColumnBrowseResultsRenderer: {
+        tabs: [{
+          tabRenderer: {
+            content: {
+              richGridRenderer: {
+                contents: [
+                  { richItemRenderer: { content: { videoRenderer: { videoId: 'abc' } } } },
+                  { richItemRenderer: { content: { adSlotRenderer: { ad: true } } } },
+                  { richItemRenderer: { content: { displayAdRenderer: { ad: true } } } },
+                  { richItemRenderer: { content: { videoRenderer: { videoId: 'def' } } } }
+                ]
+              }
+            }
+          }
+        }]
+      }
+    }
+  });
+
+  var RAW_SHORTS = JSON.stringify({
+    entries: [
+      { command: { reelWatchEndpoint: { adClientParams: { isAd: true } } } },
+      { command: { reelWatchEndpoint: { adClientParams: { isAd: false } } } }
+    ]
+  });
+
+  window.__fixture = {};
+
+  try {
+    window.ytInitialPlayerResponse = {
+      responseContext: {},
+      adPlacements: [{ adPlacementRenderer: { id: 9 } }],
+      adSlots: [{ adSlotRenderer: {} }],
+      playerAds: true,
+      streamingData: { adaptiveFormats: [] }
+    };
+    window.__fixture.initialPlayerResponseScrubbed =
+      Array.isArray(window.ytInitialPlayerResponse.adPlacements) &&
+      window.ytInitialPlayerResponse.adPlacements.length === 0 &&
+      window.ytInitialPlayerResponse.playerAds === false;
+  } catch (e) {
+    window.__fixture.initialPlayerResponseError = String(e);
+  }
+
+  try {
+    window.ytInitialData = {
+      responseContext: {},
+      contents: {
+        twoColumnBrowseResultsRenderer: {
+          tabs: [{
+            tabRenderer: {
+              content: {
+                richGridRenderer: {
+                  contents: [
+                    { richItemRenderer: { content: { videoRenderer: { videoId: 'abc' } } } },
+                    { richItemRenderer: { content: { adSlotRenderer: { ad: true } } } },
+                    { richItemRenderer: { content: { displayAdRenderer: { ad: true } } } },
+                    { richItemRenderer: { content: { videoRenderer: { videoId: 'def' } } } }
+                  ]
+                }
+              }
+            }
+          }]
+        }
+      }
+    };
+    var grid = window.ytInitialData.contents.twoColumnBrowseResultsRenderer.tabs[0]
+      .tabRenderer.content.richGridRenderer.contents;
+    window.__fixture.initialDataScrubbed =
+      grid.length === 2 &&
+      grid.every(function (it) { var c = it.richItemRenderer.content; return !!c.videoRenderer; });
+  } catch (e) {
+    window.__fixture.initialDataError = String(e);
+  }
+
+  // JSON.parse hook
+  try {
+    var p = JSON.parse(RAW_PLAYER);
+    window.__fixture.jsonParseScrubbed =
+      p.adPlacements.length === 0 && p.adSlots.length === 0 &&
+      p.playerAds === false && p.paidContentOverlay === null;
+  } catch (e) {
+    window.__fixture.jsonParseError = String(e);
+  }
+
+  // JSON.parse on web feed removes ad renderers but keeps videos
+  try {
+    var f = JSON.parse(RAW_WEB_FEED);
+    var items = f.contents.twoColumnBrowseResultsRenderer.tabs[0].tabRenderer
+      .content.richGridRenderer.contents;
+    window.__fixture.webFeedScrubbed =
+      items.length === 2 &&
+      items[0].richItemRenderer.content.videoRenderer.videoId === 'abc' &&
+      items[1].richItemRenderer.content.videoRenderer.videoId === 'def';
+  } catch (e) {
+    window.__fixture.webFeedError = String(e);
+  }
+
+  // JSON.parse on home /tv layout
+  try {
+    var h = JSON.parse(RAW_HOME);
+    var secs = h.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer
+      .content.sectionListRenderer.contents;
+    var shelfItems = secs[0].shelfRenderer.content.horizontalListRenderer.items;
+    var gridItems = h.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer
+      .content.gridRenderer.items;
+    window.__fixture.homeScrubbed =
+      secs.length === 1 && shelfItems.length === 2 && gridItems.length === 1;
+  } catch (e) {
+    window.__fixture.homeError = String(e);
+  }
+
+  // Shorts ads
+  try {
+    var s = JSON.parse(RAW_SHORTS);
+    window.__fixture.shortsScrubbed = s.entries.length === 1 &&
+      s.entries[0].command.reelWatchEndpoint.adClientParams.isAd === false;
+  } catch (e) {
+    window.__fixture.shortsError = String(e);
+  }
+
+  // JSON.stringify forces isInlinePlaybackNoAd
+  try {
+    var str = JSON.stringify({
+      responseContext: {},
+      playbackContext: { contentPlaybackContext: { isInlinePlaybackNoAd: false } }
+    });
+    window.__fixture.stringifyInlineFlag = str.indexOf('"isInlinePlaybackNoAd":true') !== -1;
+  } catch (e) {
+    window.__fixture.stringifyError = String(e);
+  }
+
+  // Valid / invalid JSON semantics preserved
+  try {
+    JSON.parse('{bad');
+    window.__fixture.invalidThrows = false;
+  } catch (e) {
+    window.__fixture.invalidThrows = e.name === 'SyntaxError';
+  }
+  try {
+    window.__fixture.plainJsonOk = JSON.parse('{"a":1}').a === 1;
+  } catch (e) {
+    window.__fixture.plainJsonOk = false;
+  }
+
+  // fetch hook: /youtubei/v1/player
+  fetch('/youtubei/v1/player', { method: 'POST', body: '{}' })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      window.__fixture.fetchScrubbed = !!(
+        Array.isArray(j.adPlacements) && j.adPlacements.length === 0 &&
+        j.playerAds === false &&
+        j.streamingData && Array.isArray(j.streamingData.adaptiveFormats)
+      );
+    })
+    .catch(function (e) { window.__fixture.fetchError = String(e); });
+
+  // XHR hook: /youtubei/v1/next (text response)
+  try {
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/youtubei/v1/next', true);
+    xhr.addEventListener('load', function () {
+      try {
+        var text = xhr.responseText;
+        var j = JSON.parse(text);
+        window.__fixture.xhrTextScrubbed =
+          Array.isArray(j.adPlacements) && j.adPlacements.length === 0 &&
+          j.playerAds === false;
+      } catch (e) { window.__fixture.xhrTextError = String(e); }
+    });
+    xhr.send('{}');
+  } catch (e) { window.__fixture.xhrTextError = String(e); }
+
+  // XHR hook: /youtubei/v1/browse with responseType = 'json'
+  try {
+    var xhr2 = new XMLHttpRequest();
+    xhr2.open('POST', '/youtubei/v1/browse', true);
+    xhr2.responseType = 'json';
+    xhr2.addEventListener('load', function () {
+      try {
+        var j = xhr2.response;
+        window.__fixture.xhrJsonScrubbed =
+          Array.isArray(j.adPlacements) && j.adPlacements.length === 0 &&
+          j.playerAds === false;
+      } catch (e) { window.__fixture.xhrJsonError = String(e); }
+    });
+    xhr2.send('{}');
+  } catch (e) { window.__fixture.xhrJsonError = String(e); }
+
+  // Fake ad video metadata for auto-skip check
+  var v = document.getElementById('adVideo');
+  Object.defineProperty(v, 'duration', { value: 30, configurable: true });
+  Object.defineProperty(v, 'currentTime', { value: 0, writable: true, configurable: true });
+  v.playbackRate = 1;
+  v.muted = false;
+
+  window.__fixtureReady = true;
+})();
+</script>
+</body>
+</html>
