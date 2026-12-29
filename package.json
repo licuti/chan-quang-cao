@@ -6,7 +6,6 @@
   "packageType": "mods",
   "websiteURL": "https://youtube.com/tv?additionalDataUrl=http%3A%2F%2Flocalhost%3A8085%2Fdial%2Fapps%2FYouTube",
   "main": "dist/userScript.js",
-  "evaluateScriptOnDocumentStart": true,
   "scripts": {
     "test": "node test/smoke.js && node test/tv-hooks.js && node test/harness/run.js && node test/harness/resilience.js && node test/extension/static.js && node test/extension/e2e.js"
   },
